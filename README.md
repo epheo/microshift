@@ -99,7 +99,7 @@ Upgrading an install that ran the router deletes it on the next start.
 Drop-ins override `/etc/microshift/config.yaml`: to bring the router back, set `ingress.status: Managed` in a drop-in that sorts after `00-ingress-removed.yaml`.
 The router image stays embedded, so that works air-gapped.
 
-The Gateway API CRDs ship with the image, experimental channel, pinned in `versions.env`: TCPRoute and UDPRoute exist only there.
+The Gateway API CRDs ship with the image, experimental channel, pinned in `versions.env`: only that channel still serves TLSRoute, TCPRoute and UDPRoute at their alpha versions, which portail 0.3.0 watches.
 They apply from `/usr/lib/microshift/manifests.d/000-gateway-api`, before any site kustomization, so site Gateways and routes find them.
 Site layers must not ship their own copy: MicroShift re-applies every kustomization at each start, and the last one wins.
 
