@@ -557,6 +557,17 @@ vssh /usr/bin/import-embedded-images.sh | grep -F "importing ${portail_ref} from
 log "assert: the whole embedded payload is in cri-o's store"
 vssh /usr/bin/import-embedded-images.sh | { ! grep -q '^importing'; }
 
+# The image's /etc/containers/storage.conf: build-time crio config cannot show
+# what the booted cri-o made of it.
+log "assert: cri-o reads storage.conf: overlay home not private, rootfs mounted nodev"
+if vssh findmnt -n /var/lib/containers/storage/overlay >/dev/null; then
+    echo "ERROR: cri-o's overlay home is a private mount: skip_mount_home unread" >&2; exit 1
+fi
+rootfs_opts="$(vssh findmnt -n -l -t overlay -o TARGET,OPTIONS \
+    | awk '$1 ~ "^/var/lib/containers/storage/overlay/" {print $2}')"
+[ -n "${rootfs_opts}" ] && ! grep -qvw nodev <<<"${rootfs_opts}" || {
+    echo "ERROR: container rootfs mounts without nodev: ${rootfs_opts:-none}" >&2; exit 1; }
+
 # Functional probes reuse an image already on the node (the OVN-K image):
 # no extra registry pull, no docker.io rate limits.
 util_img="$(koc -n openshift-ovn-kubernetes get pods -o jsonpath='{.items[0].spec.containers[0].image}')"

@@ -29,6 +29,7 @@ Published at `ghcr.io/epheo/microshift`.
 | Every image can be controller or worker | `microshift-profile` selects the role; `patches/0006`-`0008` add a worker mode where nodes hold no signing keys and OVN runs one interconnect zone per node |
 | The firewall is on and role-scoped | firewalld enabled with `microshift-controlplane`/`microshift-node` services; etcd is never exposed |
 | Headless and quiet | `bluetooth.service` and `fwupd-refresh.timer` masked; Red Hat client stack (`rhc`, `insights-client`, `subscription-manager`) removed: no radio daemon, no daily LVFS fetch, no registration nag or phone-home |
+| Container mounts propagate, as on OpenShift | `/etc/containers/storage.conf` names the overlay driver and sets `skip_mount_home`, as OpenShift's machine-config-operator writes it. The el9 cri-o reads no `storage.conf.d`, where containers-common 6.x moved the driver: without this file it applies no overlay option, `nodev` included, and mounts its overlay home private, so a shim in its own mount namespace (Kata's runtime-rs) gets an empty rootfs |
 | Native el10 | RPMs are built in a CentOS Stream 10 buildroot |
 
 Everything site-specific (IPs, VLANs, NADs, hardware quirks, extra embedded
