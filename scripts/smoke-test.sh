@@ -182,7 +182,7 @@ pexec crictl images | grep 'localhost/embedded/portail' >/dev/null
 # #12: an OS upgrade can ship a new image under the same tag. Simulate it by
 # re-pointing the portail tag at a payload image; the import must restore it.
 log "assert: a re-pointed embedded tag is re-imported"
-store="containers-storage:[overlay@/var/lib/containers/storage+/run/containers/storage]"
+store="containers-storage:[overlay@/var/lib/containers/storage+/run/containers/storage:overlay.skip_mount_home=true]"
 portail_ref="$(pexec awk '/\/portail:/ {print $2; exit}' /usr/lib/embedded-images/manifest)"
 other_ref="$(pexec awk '$1 ~ /^oci:/ {print $2; exit}' /usr/lib/embedded-images/manifest)"
 pexec skopeo copy -q "${store}${other_ref}" "${store}${portail_ref}"

@@ -546,7 +546,7 @@ amorce_ok || {
 # #12: an OS upgrade can ship a new image under the same tag. Simulate it by
 # re-pointing the portail tag at a payload image; the import must restore it.
 log "assert: a re-pointed embedded tag is re-imported"
-store="containers-storage:[overlay@/var/lib/containers/storage+/run/containers/storage]"
+store="containers-storage:[overlay@/var/lib/containers/storage+/run/containers/storage:overlay.skip_mount_home=true]"
 portail_ref="$(vssh awk '/\/portail:/ {print $2; exit}' /usr/lib/embedded-images/manifest)"
 other_ref="$(vssh awk '$1 ~ /^oci:/ {print $2; exit}' /usr/lib/embedded-images/manifest)"
 vssh skopeo copy -q "${store}${other_ref}" "${store}${portail_ref}"
@@ -558,10 +558,11 @@ log "assert: the whole embedded payload is in cri-o's store"
 vssh /usr/bin/import-embedded-images.sh | { ! grep -q '^importing'; }
 
 # The image's /etc/containers/storage.conf: build-time crio config cannot show
-# what the booted cri-o made of it.
-log "assert: cri-o reads storage.conf: overlay home not private, rootfs mounted nodev"
+# what the booted cri-o made of it. After the skopeo calls above on purpose:
+# every opener of the store, not only cri-o, must skip the home mount.
+log "assert: overlay home not private, rootfs mounted nodev"
 if vssh findmnt -n /var/lib/containers/storage/overlay >/dev/null; then
-    echo "ERROR: cri-o's overlay home is a private mount: skip_mount_home unread" >&2; exit 1
+    echo "ERROR: the overlay home is a private mount: a store opened without skip_mount_home" >&2; exit 1
 fi
 rootfs_opts="$(vssh findmnt -n -l -t overlay -o TARGET,OPTIONS \
     | awk '$1 ~ "^/var/lib/containers/storage/overlay/" {print $2}')"
