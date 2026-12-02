@@ -12,7 +12,10 @@
 set -euo pipefail
 
 MANIFEST=/usr/lib/embedded-images/manifest
-STORE="containers-storage:[overlay@/var/lib/containers/storage+/run/containers/storage]"
+# A store spec reads no storage.conf option. Without skip_mount_home this
+# boot-time open makes the overlay home a private mount, as cri-o would:
+# Kata's shim then gets an empty rootfs.
+STORE="containers-storage:[overlay@/var/lib/containers/storage+/run/containers/storage:overlay.skip_mount_home=true]"
 
 # Image id = digest of the raw config bytes, the same id cri-o reports.
 image_id() {

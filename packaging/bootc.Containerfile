@@ -223,6 +223,21 @@ RUN mkdir -p /etc/containers/registries.d && \
         dst="/etc/containers/registries.d/$(basename "${f}")"; \
         [ -f "${dst}" ] || cp "${f}" "${dst}"; \
     done
+# Same for storage.conf, quieter: the driver moved to
+# /usr/share/containers/storage.conf.d, which this cri-o never reads, and
+# without a driver it applies no overlay option at all, nodev included.
+# driver and skip_mount_home as OpenShift's machine-config-operator writes them
+# (openshift/machine-config-operator#3777). Without skip_mount_home the overlay
+# home is a private mount, so a shim in its own mount namespace (Kata's
+# runtime-rs) gets an empty rootfs for every container but the pause one.
+# Podman reads the drop-ins after this file and keeps the vendor's settings.
+RUN test ! -e /etc/containers/storage.conf && \
+    sed -e 's/^\[storage\]$/&\ndriver = "overlay"/' \
+        -e 's/^\[storage\.options\.overlay\]$/&\nskip_mount_home = "true"/' \
+        /usr/share/containers/storage.conf > /etc/containers/storage.conf && \
+    o="$(crio config 2>/dev/null | sed -n '/^#* *storage_option = \[/,/^#* *]/p')" && \
+    echo "${o}" | grep -qF '"overlay.mountopt=nodev",' && \
+    echo "${o}" | grep -qF '"overlay.skip_mount_home=true",'
 
 # br-ex takes the node's NIC, as on OpenShift: its configure-ovs.sh, vendored
 # from the payload by src/ovs/vendor.sh, runs in place of MicroShift's.
