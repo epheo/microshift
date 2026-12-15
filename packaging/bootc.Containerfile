@@ -41,13 +41,34 @@ FROM ${AMORCE_IMAGE} AS amorce
 # src/cni/vendor.sh: only host-device is taken from it.
 FROM ${CNI_PLUGINS_IMAGE} AS cni-plugins
 
+# The base, brought up to today's CentOS Stream: centos-bootc can stall
+# (nothing published from 2026-11-13 to at least 2026-12-15) while the mirror
+# moves on (kernel, openssl, systemd, bootc). On a current base this upgrades
+# nothing. The base lists no
+# installonly packages, so the kernel is replaced in place, one kernel, and
+# its kernel-install hooks rebuild the initramfs. The DRBD stage builds on
+# this stage so both see the same kernel.
+# A bootc image must contain exactly one kernel (bootc install refuses
+# "multiple subdirectories in usr/lib/modules"). Debug kernels have slipped in
+# as weak-dependency resolutions: excluded from every dnf transaction here and
+# in derived/site images.
+FROM ${BOOTC_IMAGE_URL}:${BOOTC_IMAGE_TAG} AS base
+COPY --chmod=755 ./src/rpm/base-compose.sh /tmp/base-compose.sh
+RUN echo 'excludepkgs=kernel-debug*' >> /etc/dnf/dnf.conf && \
+    /tmp/base-compose.sh age && \
+    /tmp/base-compose.sh add && \
+    dnf -y upgrade && \
+    /tmp/base-compose.sh remove && \
+    rm /tmp/base-compose.sh && \
+    dnf clean all
+
 # DRBD 9 for r-drbd is not in CentOS repos: built here against the base's own
 # kernel, so a base kernel bump rebuilds it. KDIR pins the kmp build to that
 # kernel (the spec takes the build host's uname -r otherwise). No debuginfo:
 # the debug-source scan finds nothing under %_builddir and fails rpmbuild.
 # moddir extra: kernel-rpm-macros 207 defaults it to updates, while DRBD's spec
 # still lists extra/drbd in %files, so rpmbuild finds no modules.
-FROM ${BOOTC_IMAGE_URL}:${BOOTC_IMAGE_TAG} AS drbd-kmod
+FROM base AS drbd-kmod
 ARG DRBD_VERSION
 ARG DRBD_SHA256
 COPY --chmod=755 ./src/rpm/base-compose.sh /tmp/base-compose.sh
@@ -103,7 +124,7 @@ COPY ./src/ovn/*.patch /tmp/ovn/
 RUN dnf -y install --setopt=install_weak_deps=False git-core skopeo golang jq && \
     /tmp/ovn/build-ovnkube.sh /home/microshift/microshift/assets/release/release-x86_64.json /tmp/ovnkube
 
-FROM ${BOOTC_IMAGE_URL}:${BOOTC_IMAGE_TAG}
+FROM base
 
 # Pinned in versions.env; the Makefile passes it.
 ARG PORTAIL_IMAGE
@@ -114,12 +135,6 @@ ARG USHIFT_POSTINSTALL_SCRIPT=/tmp/postinstall.sh
 ARG USHIFT_RPM_REPO_PATH=/tmp/rpm-repo
 ARG BUILDER_RPM_REPO_PATH=/home/microshift/microshift/_output/rpmbuild/RPMS
 ARG BUILDER_RSHARED_SERVICE=/home/microshift/microshift/packaging/imagemode/systemd/microshift-make-rshared.service
-
-# A bootc image must contain exactly one kernel (bootc install refuses
-# "multiple subdirectories in usr/lib/modules"). Debug kernels have slipped in
-# as weak-dependency resolutions of the package set below — exclude them from
-# every dnf transaction in this image and in derived/site images.
-RUN echo 'excludepkgs=kernel-debug*' >> /etc/dnf/dnf.conf
 
 # Every dnf transaction below also sees the compose this base was built
 # from, and none may downgrade a base package; the scripts say why.
