@@ -45,6 +45,8 @@ FROM ${CNI_PLUGINS_IMAGE} AS cni-plugins
 # kernel, so a base kernel bump rebuilds it. KDIR pins the kmp build to that
 # kernel (the spec takes the build host's uname -r otherwise). No debuginfo:
 # the debug-source scan finds nothing under %_builddir and fails rpmbuild.
+# moddir extra: kernel-rpm-macros 207 defaults it to updates, while DRBD's spec
+# still lists extra/drbd in %files, so rpmbuild finds no modules.
 FROM ${BOOTC_IMAGE_URL}:${BOOTC_IMAGE_TAG} AS drbd-kmod
 ARG DRBD_VERSION
 ARG DRBD_SHA256
@@ -60,7 +62,7 @@ RUN test -n "${DRBD_VERSION}" -a -n "${DRBD_SHA256}" && \
     echo "${DRBD_SHA256}  /tmp/drbd.tar.gz" | sha256sum -c - && \
     tar -C /tmp -xzf /tmp/drbd.tar.gz && \
     make -C "/tmp/drbd-${DRBD_VERSION}" kmp-rpm KDIR="/usr/src/kernels/${kver}" \
-        RPMOPT='--define "debug_package %{nil}"'
+        RPMOPT='--define "debug_package %{nil}" --define "kernel_module_package_moddir() extra"'
 
 # Secure Boot loads only signed modules. With KMOD_SIGNED=yes and the
 # kmod-key secret, a PEM holding the project's key and certificate, the DRBD
