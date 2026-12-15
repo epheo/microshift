@@ -114,10 +114,10 @@ Three container stages, driven by `make` and pinned by `versions.env`:
    drop the subpackages it cannot build, build the SRPM.
 2. **`packaging/rpm.Containerfile`** — rebuild the SRPM into el10 RPMs in a
    CentOS Stream 10 buildroot (`microshift_variant community`).
-3. **`packaging/bootc.Containerfile`** — build the DRBD module for the base
-   kernel, install the RPM selection and r-drbd onto
-   `centos-bootc:stream10`, embed the MicroShift payload and portail, enable
-   the boot import service and greenboot.
+3. **`packaging/bootc.Containerfile`** — upgrade `centos-bootc:stream10` to
+   today's CentOS Stream (it can stall upstream), build the DRBD module for
+   that kernel, install the RPM selection and r-drbd, embed the MicroShift
+   payload and portail, enable the boot import service and greenboot.
 
 Runtime dependencies (cri-o, openvswitch, openshift-clients, …) come from the
 public `mirror.openshift.com` dependencies repo of the pinned minor (el9
