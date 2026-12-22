@@ -36,6 +36,12 @@ Everything site-specific (IPs, VLANs, NADs, hardware quirks, extra embedded
 images) belongs in a derived image, not here. Site layers can drop additional
 OCI archives + manifest lines under `/usr/lib/embedded-images/` and the boot
 import service picks them up.
+On the control plane, 30 minutes after each boot, `prune-embedded-images.timer`
+removes the `localhost/embedded/*` tags that neither the booted, rollback nor
+staged deployment ships and that no pod or workload template names.
+It does not see names held elsewhere: ReplicationControllers, bare ReplicaSets,
+KubeVirt containerDisks, operator environment variables.
+A pinned deployment (`ostree admin pin`) re-imports its own tags when it boots.
 
 ## Storage
 
@@ -165,6 +171,9 @@ egress). Its opinion assertions are functional, not existence checks:
 - the router is not deployed;
 - the embedded portail image starts from cri-o's store with pull policy
   Never, and a re-pointed embedded tag is re-imported;
+- the prune removes an embedded tag nothing ships or names, and keeps one a
+  scaled-to-zero Deployment names, the shipped tags, and on the upgrade
+  lanes the rollback deployment's;
 - the API accepts TCPRoute and UDPRoute objects;
 - portail, installed from its own `deploy/install` at the embedded version,
   gets the node IP for its Gateway's LoadBalancer Service, and on 443
