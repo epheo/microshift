@@ -557,6 +557,44 @@ vssh /usr/bin/import-embedded-images.sh | grep -F "importing ${portail_ref} from
 log "assert: the whole embedded payload is in cri-o's store"
 vssh /usr/bin/import-embedded-images.sh | { ! grep -q '^importing'; }
 
+# Two extra names on the shipped portail image, so they share its image ID:
+# a prune that deletes images rather than names would take portail with them.
+# The named one is in a Deployment scaled to zero, as a site's manifests are
+# when they lag the node: no container uses it, yet it must stay.
+log "assert: the prune removes only embedded tags nothing ships or names"
+has_tag() { vssh crictl images | awk -v r="${1%:*}" -v t="${1##*:}" '$1 == r && $2 == t {f=1} END {exit !f}'; }
+# Deployment first: the timer may fire at any point here.
+koc -n default create deployment prune-test --image=localhost/embedded/prune-test:named --replicas=0 >/dev/null
+vssh skopeo copy -q "${store}${portail_ref}" "${store}localhost/embedded/prune-test:orphan"
+vssh skopeo copy -q "${store}${portail_ref}" "${store}localhost/embedded/prune-test:named"
+vssh systemctl start prune-embedded-images.service || {
+    vssh journalctl -u prune-embedded-images --no-pager -b 2>&1 | tail -30 >&2; exit 1; }
+! has_tag localhost/embedded/prune-test:orphan || {
+    echo "ERROR: the prune kept a tag nothing ships or names" >&2; exit 1; }
+has_tag localhost/embedded/prune-test:named || {
+    echo "ERROR: the prune removed a tag a Deployment names" >&2; exit 1; }
+has_tag "${portail_ref}" || {
+    echo "ERROR: the prune removed the shipped ${portail_ref}" >&2; exit 1; }
+vssh /usr/bin/import-embedded-images.sh | { ! grep -q '^importing'; }
+if [ -n "${UPGRADE_FROM}" ]; then
+    rollback_commit="$(vssh bootc status --json | jq -er '.status.rollback.ostree.checksum')"
+    rollback_refs="$(vssh ostree cat --repo=/sysroot/ostree/repo "${rollback_commit}" /usr/lib/embedded-images/manifest \
+        | awk '$2 ~ /^localhost\/embedded\// {print $2}')"
+    [ -n "${rollback_refs}" ] || {
+        echo "ERROR: the rollback deployment ships no localhost/embedded tag" >&2; exit 1; }
+    booted_refs="$(vssh awk '{print $2}' /usr/lib/embedded-images/manifest)"
+    rollback_only=0
+    for ref in ${rollback_refs}; do
+        has_tag "${ref}" || {
+            echo "ERROR: the prune removed ${ref}, which the rollback deployment ships" >&2; exit 1; }
+        grep -qxF "${ref}" <<<"${booted_refs}" || rollback_only=$((rollback_only + 1))
+    done
+    # Not an error: two releases with the same portail share every tag.
+    log "the rollback deployment ships ${rollback_only} embedded tag(s) the booted one does not"
+fi
+koc -n default delete deployment prune-test >/dev/null
+vssh crictl rmi localhost/embedded/prune-test:named >/dev/null
+
 # The image's /etc/containers/storage.conf: build-time crio config cannot show
 # what the booted cri-o made of it. After the skopeo calls above on purpose:
 # every opener of the store, not only cri-o, must skip the home mount.
